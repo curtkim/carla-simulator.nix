@@ -8,11 +8,24 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       inherit (pkgs.lib) last versionAtLeast genAttrs concatMap;
       carla-bin-versions = import ./carla-bin/versions.nix { inherit pkgs; };
-      allVersions = [ "0.9.12" "0.9.13" "0.9.14" "0.9.15" ];
+      allVersions = [ "0.9.12" "0.9.13" "0.9.14" "0.9.15" "1.0" ];
       lastVersion = last allVersions;
     in {
       overlays = let
-        overlayForVersion = version: final: prev: {
+        # CARLA >= 1.0 runs on Unreal Engine 5. Its CMake build fetches
+        # and vendors the client dependencies (rpclib, recast, ...).
+        overlayForUE5Version = version: final: prev: {
+          carla-bin = carla-bin-versions.${version};
+          carla-src = prev.callPackage (builtins.getAttr version (import ./carla-src/versions.nix)) {};
+          libcarla-client = prev.callPackage carla-client/ue5/libcarla-client.nix {};
+          carla-py = prev.python3.pkgs.callPackage carla-client/ue5/carla-py.nix {};
+          carla-py-scripts = prev.callPackage carla-client/carla-py/scripts.nix {};
+          opencv-python = prev.callPackage ./opencv-python {};
+          scenic = prev.callPackage ./scenic {};
+        };
+        overlayForVersion = version:
+          if versionAtLeast version "1.0" then overlayForUE5Version version else
+          final: prev: {
           carla-bin = carla-bin-versions.${version};
           carla-src = prev.callPackage (builtins.getAttr version (import ./carla-src/versions.nix)) {};
           libcarla-client = prev.callPackage carla-client/libcarla-client {};

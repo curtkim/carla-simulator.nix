@@ -4,6 +4,7 @@ let
     "0.9.13" = "sha256-0PzQ8XPDJ45lZFZtZaxwAKZ755ih9Zvqh1ozMMvTXXo=";
     "0.9.14" = "sha256-7c6gi7lxnuQm4CBybJAXeUxKQRcQ6SIJUCz3Rlc6sP4=";
     "0.9.15" = "sha256-yIU6Q9TDZg8/9UWJAo2FsZ7362WGQMk479eLkM/WD/U=";
+    "1.0" = "sha256-M9ial20nZV1HrodhTSzVV5Ejo6LduS0G9IgjMypoz8M=";
   };
 in
 (builtins.mapAttrs (version: src-hash:

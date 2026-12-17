@@ -2,7 +2,13 @@
 , src-hash
 }:
 { lib
+, alsa-lib
 , autoPatchelfHook
+, dbus
+, libpulseaudio
+, libxfixes
+, libxtst
+, wayland
 , fetchurl
 , libglvnd
 , libusb1
@@ -28,6 +34,13 @@
 }:
 
 let
+  # CARLA 1.0 and later is built with Unreal Engine 5: the project is
+  # named CarlaUnreal instead of CarlaUE4, the release is hosted
+  # elsewhere and the tarball has a top-level directory.
+  isUE5 = lib.versionAtLeast version "1.0";
+  project = if isUE5 then "CarlaUnreal" else "CarlaUE4";
+  launcher = "${project}.sh";
+  binary = "${project}/Binaries/Linux/${project}-Linux-Shipping";
   extraLibs = [
     libglvnd
     libxkbcommon
@@ -43,17 +56,19 @@ let
     vulkan-loader
   ];
   # Use our own wrapper in $out/bin/ instead of the original CarlaUE4.sh in $out/
-  wrapCarlaUE4 = ''
-    rm -f $out/CarlaUE4.sh
-    makeWrapper $out/CarlaUE4/Binaries/Linux/CarlaUE4-Linux-Shipping $out/bin/CarlaUE4.sh \
+  wrapCarla = ''
+    rm -f $out/${launcher}
+    makeWrapper $out/${binary} $out/bin/${launcher} \
       --prefix LD_LIBRARY_PATH : '${lib.makeLibraryPath extraLibs}' \
-      --add-flags CarlaUE4
+      --add-flags ${project}
   '';
   carla = stdenv.mkDerivation rec {
     pname = "carla-bin";
     inherit version;
     src = fetchurl {
-      url = "https://carla-releases.s3.us-east-005.backblazeb2.com/Linux/CARLA_${version}.tar.gz";
+      url = if isUE5
+            then "https://downloads.carlasim.com/Linux/CARLA_${version}.tar.gz"
+            else "https://carla-releases.s3.us-east-005.backblazeb2.com/Linux/CARLA_${version}.tar.gz";
       sha256 = src-hash;
     };
 
@@ -67,23 +82,42 @@ let
       llvmPackages.openmp
       libusb1
       zlib
+    ] ++ lib.optionals isUE5 (extraLibs ++ [
+      # The UE5 binary links these directly (UE4 loaded them with dlopen)
+      alsa-lib
+      dbus
+      libpulseaudio
+      libxfixes
+      libxtst
+      wayland
+    ]);
+
+    # The DLSS libraries of the UE5 release load the NVIDIA driver
+    # (libcuda, libnvidia-*) from the host at runtime.
+    # (Attribute absent for UE4 releases to keep their derivations unchanged.)
+    ${if isUE5 then "autoPatchelfIgnoreMissingDeps" else null} = [
+      "libcuda.so.1"
+      "libnvidia-*"
+      # Old name of libGLESv1_CM, not provided by libglvnd
+      "libGLES_CM.so.1"
+      # Steam integration of the engine, unused by CARLA
+      "libsteam_api.so"
     ];
 
     dontUnpack = true;
       installPhase = ''
       mkdir -p $out
       cd $out
-      pigz -dc $src | tar xf -
+      pigz -dc $src | tar xf -${lib.optionalString isUE5 " --strip-components=1"}
     '';
 
-    postFixup = ''
+    postFixup = lib.optionalString (!isUE5) ''
       for i in libChronoModels_robot.so libChronoEngine_vehicle.so libChronoEngine.so libChronoModels_vehicle.so; do
         patchelf --replace-needed libomp.so.5 libomp.so $out/CarlaUE4/Plugins/Carla/CarlaDependencies/lib/$i
       done
-      ${wrapCarlaUE4}
-    '';
+    '' + wrapCarla + "\n";
 
-    meta.mainProgram = "CarlaUE4.sh";
+    meta.mainProgram = launcher;
 
     /**
       Create CARLA installation extended with given assets.
@@ -110,7 +144,11 @@ let
         carla-with-maps2 = carla-bin-0_9_15.withAssets [ maps-derivation ];
       }
     */
-    passthru.withAssets = assets: symlinkJoin {
+    passthru.withAssets = assets:
+      # UE5 releases ship maps as content packs installed with
+      # Tools/carla_pack.py, not as tarballs to extract over the package.
+      if isUE5 then throw "carla-bin ${version}: withAssets supports only UE4 releases (0.9.x)" else
+      symlinkJoin {
       name = "carla-with-assets";
       paths = [
         carla
@@ -129,16 +167,16 @@ let
         done
         popd
 
-        rm $out/bin/CarlaUE4.sh $out/CarlaUE4/Binaries/Linux/CarlaUE4-Linux-Shipping
+        rm $out/bin/${launcher} $out/${binary}
         # Carla/UE4 determines root directory for finding assets based
         # on the real path of its executable. Therefore, we have to copy
         # the main executable to let CARLA search
         # /nix/store/...carla-with-assets instead of
         # /nix/store/...carla-bin... path.
-        cp {${carla},$out}/CarlaUE4/Binaries/Linux/CarlaUE4-Linux-Shipping
-        ${wrapCarlaUE4}
+        cp {${carla},$out}/${binary}
+        ${wrapCarla}
       '';
-      meta.mainProgram = "CarlaUE4.sh";
+      meta.mainProgram = launcher;
     };
   };
 in

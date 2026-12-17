@@ -13,6 +13,13 @@ and in another terminal:
 
     nix shell github:CTU-IIG/carla-simulator.nix#carla-py-scripts-0_9_15 --command carla-example-manual_control.py
 
+CARLA 1.0 (Unreal Engine 5) is available as `carla-bin-1_0` (the
+launcher is `CarlaUnreal.sh`), `carla-py-1_0`, `libcarla-client-1_0`
+and `carla-py-scripts-1_0`. The client packages are built from source
+with CARLA's CMake project; its dependencies are fetched by Nix (see
+`carla-client/ue5/deps.nix`). `withAssets` supports only 0.9.x
+releases, because 1.0 ships maps as content packs.
+
 The full content of the flake is:
 <!-- `$ nix flake show | sed -e '1ccarla-simulator.nix'` -->
 ```
