@@ -10,6 +10,7 @@
 , libxtst
 , wayland
 , fetchurl
+, jq
 , libglvnd
 , libusb1
 , libxkbcommon
@@ -143,11 +144,22 @@ let
         carla-with-maps = carla-bin-0_9_15.withAssets [ maps ];
         carla-with-maps2 = carla-bin-0_9_15.withAssets [ maps-derivation ];
       }
+
+      For CARLA >= 1.0 (UE5), assets are content packs, such as
+      AdditionalMaps_1.0.tar.gz: tarballs with a single <Pack>/
+      directory, or derivations containing an extracted <Pack>/
+      directory. They are installed to CarlaUnreal/Packs/<Pack> as
+      Tools/carla_pack.py install does, and loaded at server start.
+
+      let
+        maps = pkgs.fetchurl {
+          url = "https://downloads.carlasim.com/Linux/AdditionalMaps_1.0.tar.gz";
+          hash = "sha256-Xs9W2kZSxmSqn8KgvdIe4Ly5MahNT3F1VZrzYjSuVaQ=";
+        };
+      in carla-bin-1_0.withAssets [ maps ]
     */
     passthru.withAssets = assets:
-      # UE5 releases ship maps as content packs installed with
-      # Tools/carla_pack.py, not as tarballs to extract over the package.
-      if isUE5 then throw "carla-bin ${version}: withAssets supports only UE4 releases (0.9.x)" else
+      if isUE5 then withContentPacks assets else
       symlinkJoin {
       name = "carla-with-assets";
       paths = [
@@ -178,6 +190,46 @@ let
       '';
       meta.mainProgram = launcher;
     };
+  };
+
+  # UE5 counterpart of withAssets: install content packs the way
+  # Tools/carla_pack.py install does, without its sha256 verification
+  # (fetchurl's hash covers the tarball).
+  withContentPacks = packs: symlinkJoin {
+    name = "carla-with-assets";
+    paths = [ carla ];
+
+    nativeBuildInputs = [ makeWrapper jq ];
+    postBuild = ''
+      packsDir=$out/${project}/Packs
+      mkdir -p $packsDir
+      baseRelease=$(cat ${carla}/${project}/BaseRelease)
+      for pack in ${builtins.concatStringsSep " " packs}; do
+        if [[ -d $pack ]]; then
+          ln -s $pack/* $packsDir/
+        else
+          case $pack in
+            *.tar*) tar xf $pack -C $packsDir;;
+            *) echo >&2 "Unknown content pack type: $pack"; exit 1;;
+          esac
+        fi
+      done
+      for manifest in $packsDir/*/carla-pack.json; do
+        packBase=$(jq -r .base_release $manifest)
+        packPlatform=$(jq -r .platform $manifest)
+        if [[ $packBase != "$baseRelease" || $packPlatform != Linux ]]; then
+          echo >&2 "$(jq -r .name $manifest): built for $packBase ($packPlatform), server is $baseRelease"
+          exit 1
+        fi
+      done
+
+      rm $out/bin/${launcher} $out/${binary}
+      # As for UE4: the engine finds the project from the real path of
+      # its executable, so it must live in this output.
+      cp {${carla},$out}/${binary}
+      ${wrapCarla}
+    '';
+    meta.mainProgram = launcher;
   };
 in
 carla

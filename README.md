@@ -17,8 +17,9 @@ CARLA 1.0 (Unreal Engine 5) is available as `carla-bin-1_0` (the
 launcher is `CarlaUnreal.sh`), `carla-py-1_0`, `libcarla-client-1_0`
 and `carla-py-scripts-1_0`. The client packages are built from source
 with CARLA's CMake project; its dependencies are fetched by Nix (see
-`carla-client/ue5/deps.nix`). `withAssets` supports only 0.9.x
-releases, because 1.0 ships maps as content packs.
+`carla-client/ue5/deps.nix`). For 1.0, `withAssets` takes content
+packs such as `AdditionalMaps_1.0.tar.gz` and installs them to
+`CarlaUnreal/Packs/` (see `checks.x86_64-linux.carla-1_0-with-maps`).
 
 The full content of the flake is:
 <!-- `$ nix flake show | sed -e '1ccarla-simulator.nix'` -->

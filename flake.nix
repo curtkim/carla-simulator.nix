@@ -99,11 +99,16 @@
           hash = "sha256-Sdt40U/vH0A/af4aE/HxgC8hEabZgWGCayrg1t2Wu6g=";
         };
         maps = pkgs.runCommand "carla-maps" { } ''mkdir $out && cd $out && tar xf ${maps-tar}'';
+        maps-1_0 = pkgs.fetchurl {
+          url = "https://downloads.carlasim.com/Linux/AdditionalMaps_1.0.tar.gz";
+          hash = "sha256-Xs9W2kZSxmSqn8KgvdIe4Ly5MahNT3F1VZrzYjSuVaQ=";
+        };
       in {
         ci = pkgs.linkFarm "carla-all"
           (builtins.removeAttrs self.packages.x86_64-linux [ "ue4" ]);
         carla-with-maps = self.packages.x86_64-linux.carla-bin-0_9_15.withAssets [ maps-tar ];
         carla-with-maps-derivation = self.packages.x86_64-linux.carla-bin-0_9_15.withAssets [ maps ];
+        carla-1_0-with-maps = self.packages.x86_64-linux.carla-bin-1_0.withAssets [ maps-1_0 ];
       };
     };
 }
